@@ -303,3 +303,46 @@ class AnalizadorSintactico:
         
         self.consumir(TipoToken.PARDER)
         return NodoLlamada(token_nombre.valor, argumentos)
+# ============================================================
+# NODOS EXTENDIDOS PARA PSEUDO-C++ CON BLOQUES Y TIPOS
+# ============================================================
+
+@dataclass
+class NodoDeclaracionConTipo(NodoAST):
+    tipo: str  # 'int', 'float', 'void'
+    nombre: str
+    valor: Optional[NodoAST] = None
+    
+    def a_dict(self) -> dict:
+        return {
+            "tipo": "declaracion",
+            "tipo_dato": self.tipo,
+            "nombre": self.nombre,
+            "valor": self.valor.a_dict() if self.valor else None
+        }
+
+@dataclass
+class NodoBloque(NodoAST):
+    instrucciones: List[NodoAST]
+    
+    def a_dict(self) -> dict:
+        return {
+            "tipo": "bloque",
+            "instrucciones": [inst.a_dict() for inst in self.instrucciones]
+        }
+
+@dataclass
+class NodoFuncion(NodoAST):
+    tipo_retorno: str  # 'int', 'float', 'void'
+    nombre: str
+    parametros: List[tuple]  # [(tipo, nombre), ...]
+    cuerpo: NodoBloque
+    
+    def a_dict(self) -> dict:
+        return {
+            "tipo": "funcion",
+            "tipo_retorno": self.tipo_retorno,
+            "nombre": self.nombre,
+            "parametros": self.parametros,
+            "cuerpo": self.cuerpo.a_dict()
+        }

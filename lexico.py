@@ -18,6 +18,9 @@ class TipoToken(Enum):
     ESCRIBIR = "ESCRIBIR"
     FUNCION = "FUNCION"
     RETORNA = "RETORNA"
+    INT = "INT"
+    FLOAT = "FLOAT"
+    VOID = "VOID"
     
     # Operadores
     ASIGN = "ASIGN"
@@ -34,8 +37,12 @@ class TipoToken(Enum):
     # Otros
     ID = "ID"
     NUMERO = "NUMERO"
+    NUMERO_FLOAT = "NUMERO_FLOAT"
     PARIZQ = "PARIZQ"
     PARDER = "PARDER"
+    LLAVEIZQ = "LLAVEIZQ"
+    LLAVEDER = "LLAVEDER"
+    PUNTOCOMA = "PUNTOCOMA"
     COMA = "COMA"
     EOF = "EOF"
 
@@ -99,20 +106,29 @@ class AnalizadorLexico:
                 'finsi': TipoToken.FINSI,
                 'escribir': TipoToken.ESCRIBIR,
                 'funcion': TipoToken.FUNCION,
-                'retorna': TipoToken.RETORNA
+                'retorna': TipoToken.RETORNA,
+                'int': TipoToken.INT,
+                'float': TipoToken.FLOAT,
+                'void': TipoToken.VOID
             }
             
             if palabra in reservadas:
                 return Token(reservadas[palabra], palabra, self.linea)
             return Token(TipoToken.ID, palabra, self.linea)
         
-        # Números
+        # Números (enteros o flotantes)
         if ch.isdigit():
             inicio = self.posicion
-            while self.posicion < len(self.fuente) and self.fuente[self.posicion].isdigit():
+            es_float = False
+            while self.posicion < len(self.fuente) and (self.fuente[self.posicion].isdigit() or self.fuente[self.posicion] == '.'):
+                if self.fuente[self.posicion] == '.':
+                    es_float = True
                 self.posicion += 1
-            valor = int(self.fuente[inicio:self.posicion])
-            return Token(TipoToken.NUMERO, valor, self.linea)
+            num_str = self.fuente[inicio:self.posicion]
+            if es_float:
+                return Token(TipoToken.NUMERO_FLOAT, float(num_str), self.linea)
+            else:
+                return Token(TipoToken.NUMERO, int(num_str), self.linea)
         
         # Operadores y símbolos
         self.posicion += 1
@@ -146,5 +162,11 @@ class AnalizadorLexico:
             return Token(TipoToken.PARDER, ')', self.linea)
         if ch == ',':
             return Token(TipoToken.COMA, ',', self.linea)
+        if ch == ';':
+            return Token(TipoToken.PUNTOCOMA, ';', self.linea)
+        if ch == '{':
+            return Token(TipoToken.LLAVEIZQ, '{', self.linea)
+        if ch == '}':
+            return Token(TipoToken.LLAVEDER, '}', self.linea)
         
         raise Exception(f"Carácter no reconocido '{ch}' en línea {self.linea}")

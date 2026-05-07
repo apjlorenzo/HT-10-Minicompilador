@@ -1,0 +1,144 @@
+from lexico import AnalizadorLexico, TipoToken, Token
+from sintactico import NodoNumero, NodoVariable, NodoOperacionBinaria, NodoAsignacion, NodoEscribir, NodoPrograma, NodoDeclaracionFuncion
+from typing import List
+
+# ============================================================
+# PARSER ESPECÍFICO PARA PSEUDO-C++ (CON BLOQUES { })
+# ============================================================
+
+class AnalizadorPseudoCPP:
+    def __init__(self, tokens: List[Token]):
+        self.tokens = tokens
+        self.pos = 0
+        self.funciones = {}
+    
+    def token_actual(self) -> Token:
+        return self.tokens[self.pos]
+    
+    def consumir(self, tipo: TipoToken) -> Token:
+        if self.token_actual().tipo == tipo:
+            tok = self.token_actual()
+            self.pos += 1
+            return tok
+        raise Exception(f"Esperaba {tipo}, encontró {self.token_actual().tipo}")
+    
+    def analizar(self) -> NodoPrograma:
+        """Analiza el programa completo"""
+        cuerpo = []
+        
+        while self.token_actual().tipo != TipoToken.EOF:
+            if self.token_actual().tipo == TipoToken.ID and self.tokens[self.pos + 1].tipo == TipoToken.PARIZQ:
+                # Es una función
+                func = self.analizar_funcion()
+                self.funciones[func.nombre] = func
+            else:
+                # Es declaración global o sentencia
+                stmt = self.analizar_declaracion_o_sentencia()
+                if stmt:
+                    cuerpo.append(stmt)
+        
+        return NodoPrograma(cuerpo, self.funciones)
+    
+    def analizar_funcion(self):
+        """Analiza una declaración de función"""
+        tipo_retorno = self.consumir(TipoToken.ID).valor  # int, float, void
+        nombre = self.consumir(TipoToken.ID).valor
+        self.consumir(TipoToken.PARIZQ)
+        
+        parametros = []
+        if self.token_actual().tipo == TipoToken.ID:
+            tipo_param = self.consumir(TipoToken.ID).valor
+            nombre_param = self.consumir(TipoToken.ID).valor
+            parametros.append((tipo_param, nombre_param))
+        
+        self.consumir(TipoToken.PARDER)
+        self.consumir(TipoToken.LLAVEIZQ)
+        
+        cuerpo = self.analizar_bloque()
+        
+        self.consumir(TipoToken.LLAVEDER)
+        
+        return NodoDeclaracionFuncion(nombre, parametros, cuerpo)
+    
+    def analizar_bloque(self):
+        """Analiza un bloque de código entre llaves"""
+        instrucciones = []
+        
+        while self.token_actual().tipo not in [TipoToken.LLAVEDER, TipoToken.EOF]:
+            if self.token_actual().tipo in [TipoToken.INT, TipoToken.FLOAT]:
+                # Declaración de variable con tipo
+                tipo = self.consumir(self.token_actual().tipo).valor
+                nombre = self.consumir(TipoToken.ID).valor
+                self.consumir(TipoToken.ASIGN)
+                expr = self.analizar_expresion()
+                self.consumir(TipoToken.PUNTOCOMA)
+                # Crear nodo de asignación (las variables ya están declaradas en el semántico)
+                instrucciones.append(NodoAsignacion(nombre, expr))
+            elif self.token_actual().tipo == TipoToken.ID:
+                # Puede ser asignación o llamada a función
+                nombre = self.token_actual().valor
+                self.pos += 1
+                
+                if self.token_actual().tipo == TipoToken.ASIGN:
+                    self.consumir(TipoToken.ASIGN)
+                    expr = self.analizar_expresion()
+                    self.consumir(TipoToken.PUNTOCOMA)
+                    instrucciones.append(NodoAsignacion(nombre, expr))
+                elif self.token_actual().tipo == TipoToken.PARIZQ:
+                    # Llamada a función como escribir(z)
+                    self.consumir(TipoToken.PARIZQ)
+                    var = self.consumir(TipoToken.ID).valor
+                    self.consumir(TipoToken.PARDER)
+                    self.consumir(TipoToken.PUNTOCOMA)
+                    instrucciones.append(NodoEscribir(NodoVariable(var)))
+            elif self.token_actual().tipo == TipoToken.LLAVEIZQ:
+                # Bloque anidado
+                self.pos += 1
+                bloque_interno = self.analizar_bloque()
+                instrucciones.extend(bloque_interno)
+                self.consumir(TipoToken.LLAVEDER)
+        
+        return instrucciones
+    
+    def analizar_expresion(self):
+        """Analiza una expresión aritmética"""
+        return self.analizar_suma()
+    
+    def analizar_suma(self):
+        nodo = self.analizar_multiplicacion()
+        
+        while self.token_actual().tipo in [TipoToken.MAS, TipoToken.MENOS]:
+            op = self.token_actual().valor
+            self.pos += 1
+            derecha = self.analizar_multiplicacion()
+            nodo = NodoOperacionBinaria(op, nodo, derecha)
+        
+        return nodo
+    
+    def analizar_multiplicacion(self):
+        nodo = self.analizar_primario()
+        
+        while self.token_actual().tipo in [TipoToken.MULT, TipoToken.DIV]:
+            op = self.token_actual().valor
+            self.pos += 1
+            derecha = self.analizar_primario()
+            nodo = NodoOperacionBinaria(op, nodo, derecha)
+        
+        return nodo
+    
+    def analizar_primario(self):
+        token = self.token_actual()
+        
+        if token.tipo == TipoToken.NUMERO:
+            self.pos += 1
+            return NodoNumero(token.valor)
+        elif token.tipo == TipoToken.ID:
+            self.pos += 1
+            return NodoVariable(token.valor)
+        elif token.tipo == TipoToken.PARIZQ:
+            self.consumir(TipoToken.PARIZQ)
+            expr = self.analizar_expresion()
+            self.consumir(TipoToken.PARDER)
+            return expr
+        
+        raise Exception(f"Token inesperado en expresión: {token}")
